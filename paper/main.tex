@@ -80,6 +80,13 @@ Na família contrafactual, Tanyel et al. \cite{tanyel} estudaram alterações co
 O código público do CONFETTI \cite{confettirepo} oferece suporte a classificadores PyTorch. Enquanto IG e Occlusion atribuem relevância à entrada para a decisão atual, CONFETTI busca uma entrada modificada que altere a decisão. Essa diferença delimita a comparação primária aos métodos de atribuição.
 
 \section{Materiais e métodos}
+A Fig.~\ref{fig:metodo} resume o protocolo: os ECGs selecionados alimentam o classificador congelado, cuja saída para a classe operacional é explicada por IG e Occlusion; os mapas resultantes são avaliados de forma pareada quanto a fidelidade, robustez e custo, e as diferenças entre métodos são estimadas por paciente.
+\begin{figure*}[!t]
+\centering
+\includegraphics[width=\textwidth]{figuras/esquema_metodo.pdf}
+\caption{Esquema do método. (1) Um exame por paciente é sorteado do CODE-15\% e reconstruído como entrada de $12\times4096$ amostras, com zeros nas bordas. (2) O conjunto congelado de 15 ResNet1d produz $p(x)$; a classe operacional $c$ define a função explicada $s_c$. (3) IG integra gradientes a partir de uma referência nula e Occlusion substitui janelas de 160 ms de uma derivação; ambos são agregados em 768 janelas. (4) A fidelidade compara a queda de $s_c$ ao mascarar as janelas priorizadas com a queda sob ordens aleatórias (área $F$); a robustez compara mapas sob ruído e deriva; registram-se custo e completude. (5) As diferenças IG$-$Occlusion por paciente recebem IC 95\% por bootstrap pareado.}
+\label{fig:metodo}
+\end{figure*}
 
 \subsection{Dados e seleção dos pacientes}
 O CODE-15\% contém 345.779 exames de 233.770 pacientes, obtidos da rede de teleassistência de Minas Gerais \cite{code15}. Foram utilizados os registros no formato WFDB gerados pelo script de preparação do desafio PhysioNet 2025 \cite{challenge} a partir dos arquivos HDF5 originais, que também disponibiliza os rótulos binários autodeclarados de Chagas. Os sinais foram associados aos rótulos e ao arquivo \texttt{exams.csv} por \texttt{exam\_id}, sem utilizar a ordem das linhas como identificador. Dos 343.424 exames rotulados, 669 não possuíam registro correspondente e foram excluídos, restando 342.755 exames de 233.220 pacientes; não houve divergência de \texttt{patient\_id} entre as fontes.
@@ -223,18 +230,29 @@ Deriva 5\% & 0,986 [0,983; 0,988] & 0,989 [0,988; 0,991] & 0,003 [0,001; 0,006]\
 \end{figure}
 
 \subsection{Custo e concordância}
-A mediana do tempo por mapa foi 0,78 s (IIQ 0,77--0,81) para IG e 3,42 s (IIQ 3,42--3,45) para Occlusion, com razão mediana de 4,41 [4,37; 4,43]; valores semelhantes foram observados nos 2.400 pares de mapas sob perturbação. A correlação de Spearman entre os mapas dos dois métodos no ECG original foi 0,763 [0,730; 0,794], e a sobreposição (índice de Jaccard) entre as 10\% janelas mais relevantes foi 0,710 [0,672; 0,746]. Ambos concentraram cerca de 40\% da evidência favorável nas derivações I, II e aVR e atribuíram cerca de 3\% à derivação III. A Fig.~\ref{fig:example} ilustra o exame de menor concordância.
+A mediana do tempo por mapa foi 0,78 s (IIQ 0,77--0,81) para IG e 3,42 s (IIQ 3,42--3,45) para Occlusion, com razão mediana de 4,41 [4,37; 4,43]; valores semelhantes foram observados nos 2.400 pares de mapas sob perturbação. A correlação de Spearman entre os mapas dos dois métodos no ECG original foi 0,763 [0,730; 0,794], e a sobreposição (índice de Jaccard) entre as 10\% janelas mais relevantes foi 0,710 [0,672; 0,746]. Ambos concentraram cerca de 40\% da evidência favorável nas derivações I, II e aVR e atribuíram cerca de 3\% à derivação III.
+
+\subsection{ECGs com e sem Chagas}
+A Fig.~\ref{fig:casos} apresenta dois casos corretamente classificados. No ECG com Chagas ($p=0{,}90$, $c=1$), a janela mais relevante está em V6, sobre um complexo QRS, e é destacada pelos dois métodos; as janelas priorizadas recaem majoritariamente sobre os complexos QRS de V6 e aVL, enquanto regiões de II reduzem a saída. No ECG sem Chagas ($p=0{,}07$, $c=0$), a evidência para a classe negativa distribui-se de forma regular sobre os batimentos de I, II, aVR e V3, e as derivações V4 e V6 contribuem contra essa classe. Nos dois casos, o mascaramento de 5\% das janelas indicadas reduziu a saída de forma muito superior ao acaso (0,09 contra 0,00 e 0,28 contra 0,02).
+
+Na comparação por grupo (Fig.~\ref{fig:grupos}), a evidência favorável do IG nos ECGs com Chagas deslocou-se para as derivações precordiais, sobretudo V6 (13,8\% contra 5,3\%), V1 (10,1\% contra 7,4\%) e V4 (7,9\% contra 2,1\%), enquanto nos ECGs sem Chagas predominou nas derivações I, II e aVR (II: 16,0\% contra 11,1\%). Como a classe explicada difere entre os grupos, essa distribuição indica quais derivações sustentam cada decisão do modelo, e não um padrão diagnóstico. A fidelidade foi semelhante entre métodos nos dois grupos (com Chagas: 0,213 para IG e 0,209 para Occlusion; sem Chagas: 0,239 e 0,230). A menor estabilidade do IG concentrou-se nos ECGs sem Chagas: sob ruído gaussiano de 5\%, a correlação foi 0,914 para IG e 0,958 para Occlusion nesse grupo, contra 0,968 e 0,973 no grupo com Chagas.
 \begin{figure*}[!t]
 \centering
-\includegraphics[width=.85\textwidth]{figuras/example_discordante_full80.png}
-\caption{ECG com menor concordância entre os mapas na amostra. Sob cada derivação: IG (faixa superior) e Occlusion (faixa inferior), por janela de 160 ms.}
-\label{fig:example}
+\includegraphics[width=\textwidth]{figuras/casos_com_sem_chagas.pdf}
+\caption{Explicações para um ECG com Chagas (a) e um sem Chagas (b), ambos classificados corretamente. Nas três derivações exibidas, as faixas azuis marcam as 5\% janelas de maior atribuição pelo IG e as marcas vermelhas na base, as do Occlusion; as setas indicam a janela que mais favorece e a que mais desfavorece a classe explicada. Os mapas mostram as 12 derivações ao longo do tempo (vermelho: favorece a classe; azul: desfavorece), com a janela mais relevante destacada. Abaixo, a curva de degradação do próprio ECG: a seta indica a queda de $s_c$ ao mascarar 5\% das janelas priorizadas pelo IG, comparada ao controle aleatório.}
+\label{fig:casos}
+\end{figure*}
+\begin{figure*}[!t]
+\centering
+\includegraphics[width=\textwidth]{figuras/grupos_com_sem_chagas.pdf}
+\caption{Comparação entre os 40 ECGs com e os 40 sem Chagas. (a) Fração média da evidência favorável do IG por derivação: as setas indicam as maiores diferenças entre grupos (V6 nos ECGs com Chagas; II nos sem Chagas) e a baixa contribuição de III. (b) Ganho de fidelidade $F$ por paciente (pontos) e média com IC 95\%: IG e Occlusion ficam acima do acaso ($F=0$) e próximos entre si nos dois grupos. (c) Correlação de Spearman entre mapas original e com ruído gaussiano: a seta destaca a maior queda de estabilidade do IG nos ECGs sem Chagas.}
+\label{fig:grupos}
 \end{figure*}
 
 \section{Discussão e limitações}
 Para este classificador e esta granularidade, IG e Occlusion produziram ordenações praticamente equivalentes em fidelidade. A hipótese de que a degradação com referência nula favoreceria a oclusão não se confirmou: a diferença foi pequena e, quando distinta de zero, favorável a IG. Uma explicação plausível é que, com janelas de 160 ms e baixa sobreposição de interações entre janelas, a soma dos gradientes integrados e a remoção individual priorizam regiões semelhantes, o que é coerente com a concordância observada entre os mapas. O teste analítico mostra, entretanto, que os métodos divergem quando há interações fortes, o que pode explicar os ECGs de menor concordância.
 
-A maior estabilidade de Occlusion sob ruído gaussiano é compatível com o fato de a oclusão responder à remoção de uma janela inteira, enquanto IG acumula gradientes amostra a amostra, mais sensíveis a componentes de alta frequência. Sob deriva lenta da linha de base, ambos foram quase invariantes. Em contrapartida, IG foi cerca de 4,4 vezes mais rápido e apresentou verificação numérica de consistência pela completude, o que favorece seu uso em auditorias de maior escala.
+A maior estabilidade de Occlusion sob ruído gaussiano é compatível com o fato de a oclusão responder à remoção de uma janela inteira, enquanto IG acumula gradientes amostra a amostra, mais sensíveis a componentes de alta frequência. Sob deriva lenta da linha de base, ambos foram quase invariantes. A queda de estabilidade do IG concentrou-se nos ECGs sem Chagas, cuja evidência para a classe negativa é distribuída de forma mais uniforme entre os batimentos; nessa situação, pequenas variações de amplitude alteram mais facilmente a ordem das janelas. Em contrapartida, IG foi cerca de 4,4 vezes mais rápido e apresentou verificação numérica de consistência pela completude, o que favorece seu uso em auditorias de maior escala.
 
 O mascaramento isolado de uma derivação pode romper relações entre canais e introduzir entradas fora da distribuição observada. A análise com referências distintas reduz a dependência de uma única escolha, mas não resolve a plausibilidade fisiológica. A menor fidelidade para a classe positiva sugere evidência mais distribuída nesses ECGs, o que merece investigação com amostras estratificadas pela classe prevista.
 

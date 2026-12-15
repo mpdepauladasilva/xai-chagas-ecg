@@ -36,6 +36,10 @@ os mapas concordam de forma moderada a alta (Spearman 0,76). Detalhes e interval
 
 ## Esquema do método
 
+![Esquema do método](paper/figuras/esquema_metodo.png)
+
+*Figura do artigo. Abaixo, a mesma sequência em diagrama detalhado.*
+
 ```mermaid
 flowchart TB
     subgraph D["1 · Dados e amostra"]
@@ -161,6 +165,29 @@ menor que 0,001 em **todos** os 80 exames, ou seja, as explicações do IG são 
 
 *Cada derivação com dois mapas embaixo: IG (faixa superior; vermelho = favorece a decisão) e Occlusion (faixa inferior;
 laranja = favorece a decisão), por janela de 160 ms.*
+
+### 5. ECGs com e sem Chagas
+
+![Casos com e sem Chagas](paper/figuras/casos_com_sem_chagas.png)
+
+*Dois ECGs classificados corretamente. Faixas azuis: 5% das janelas mais relevantes pelo IG; marcas vermelhas na base:
+pelo Occlusion. As setas mostram a janela que mais favorece e a que mais desfavorece a decisão. Embaixo, a queda da
+saída deste ECG ao apagar as janelas indicadas.*
+
+- **Com Chagas** (p = 0,90): a janela mais relevante está em **V6**, sobre o complexo QRS, e os dois métodos concordam;
+  apagar 5% das janelas indicadas derruba a saída em 0,09 (acaso: 0,00).
+- **Sem Chagas** (p = 0,07): a evidência se espalha de forma regular pelos batimentos de **I, II, aVR e V3**; apagar 5%
+  das janelas derruba a saída em 0,28 (acaso: 0,02).
+
+![Grupos com e sem Chagas](paper/figuras/grupos_com_sem_chagas.png)
+
+*(a) Em quais derivações o modelo se apoia; (b) fidelidade por paciente; (c) estabilidade sob ruído gaussiano.*
+
+- Nos ECGs **com Chagas**, a decisão se apoia mais nas **precordiais**: V6 (13,8% vs 5,3%), V1 e V4. Nos **sem
+  Chagas**, em **I, II e aVR** (II: 16,0% vs 11,1%). Isso mostra o que sustenta cada decisão do modelo — não é um
+  padrão diagnóstico validado.
+- A fidelidade é parecida nos dois grupos e entre os métodos (0,21–0,24).
+- A menor estabilidade do IG aparece sobretudo nos ECGs **sem Chagas** (0,914 vs 0,958 do Occlusion com 5% de ruído).
 
 ### Hipóteses avaliadas
 
