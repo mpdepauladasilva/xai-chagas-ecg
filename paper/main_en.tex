@@ -1,0 +1,246 @@
+\documentclass[conference]{IEEEtran}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage[english]{babel}
+\usepackage{amsmath,amssymb,booktabs,array,graphicx,cite,url}
+\usepackage[hidelinks]{hyperref}
+\title{Assessing the Fidelity and Robustness of Explainable Artificial Intelligence Methods for Electrocardiogram-Based Chagas Disease Screening}
+\author{\IEEEauthorblockN{Mateus de Paula da Silva\quad Jhonatas Costa Oliveira\quad Stanley de Carvalho Monteiro}
+\IEEEauthorblockA{\textit{Graduate Program in Electrical Engineering (PPGEE)}\\
+\textit{Federal University of Amazonas (UFAM)}\\
+mateus.paula@ufam.edu.br\quad jhonatas.oliveira@ufam.edu.br\\
+stanley.monteiro@ufam.edu.br}}
+\begin{document}
+\maketitle
+\begin{abstract}
+Deep learning models applied to electrocardiograms (ECGs) can help select individuals for confirmatory testing for Chagas disease. However, a classifier's output does not reveal which components of the signal support its decision. This work presents a paired comparison between Integrated Gradients (IG) and Occlusion on a previously trained ensemble of 15 residual networks, without modifying its weights. Twelve-lead ECGs from 80 distinct patients of CODE-15\%, with Chagas labels from the PhysioNet 2025 challenge, were analyzed in terms of fidelity measured by output degradation, stability under perturbations, and computational cost. Both explainers outperformed the random control (area gain of 0.226 for IG and 0.219 for Occlusion) and did not differ meaningfully in fidelity, including when the masking baseline used by Occlusion itself was adopted. IG was 4.4 times faster and had a completeness error below $10^{-3}$ for every exam, whereas Occlusion was slightly more stable under Gaussian noise (Spearman correlation of 0.965 versus 0.942 at 5\% of the RMS value). Agreement between the maps was moderate to high, without making them interchangeable.
+\end{abstract}
+\begin{IEEEkeywords}
+Explainable artificial intelligence, electrocardiogram, Chagas disease, Integrated Gradients, Occlusion, fidelity, robustness.
+\end{IEEEkeywords}
+\section{Introduction}
+Chagas disease, caused by the protozoan \textit{Trypanosoma cruzi}, is a particularly relevant public health problem in Latin America. Identifying individuals who need further investigation is hampered by the absence of symptoms in part of the infected population. The ECG is a non-invasive exam widely used to assess the heart's electrical activity and may contribute to screening strategies, although it does not replace serological testing. Jidling et al. \cite{jidling} investigated the classification of the disease from 12-lead ECGs using a residual neural network. The published results indicate performance that depends on the cohort and on the cardiac manifestation of the disease.
+
+A difficulty with this kind of approach is the lack of an explicit justification for each output of the classifier. The network may use features associated with conduction or repolarization abnormalities, but it may also exploit artifacts or acquisition-specific patterns. A high probability alone does not allow these possibilities to be distinguished. Explainable artificial intelligence (XAI) provides tools to examine how the output depends on the signal, without necessarily establishing the pathophysiological cause of an abnormality.
+
+The problem is especially important in multi-lead ECGs: the channels are not independent, the waves have a temporal organization, and subtle changes can alter morphology. Interpreting an attribution therefore requires considering the temporal location, the lead, and the explainer's behavior under small changes to the signal. The review by Taleban et al. \cite{taleban} highlights the diversity of XAI approaches and the heterogeneity of the criteria used to evaluate them.
+
+This work investigates under which conditions Integrated Gradients (IG) and Occlusion provide faithful, stable, and computationally feasible explanations for an ECG-based Chagas classifier. The choice contrasts a gradient-based method with a perturbation-based method while keeping the classifier and the instances fixed. The intended application is to support health professionals in reviewing automated results and to audit the classifier. The study compares existing solutions; it neither proposes a new algorithm nor validates a diagnostic tool. The complete protocol is summarized in Fig.~\ref{fig:method} and illustrated, for one ECG with and one without Chagas, in Fig.~\ref{fig:cases}.
+
+\section{Related work}
+\subsection{ECG-based Chagas disease classification}
+Jidling et al. \cite{jidling} used the CODE and SaMi-Trop cohorts to develop the classifier and evaluated its generalization on REDS-II and ELSA-Brasil. The work employed an ensemble of 15 residual networks, averaging the individual outputs. The published AUROC was 0.80 in internal validation, 0.68 on REDS-II, and 0.59 on ELSA-Brasil. The weights and the evaluation code were made publicly available \cite{pesos,ecgrepo}. The classifier has limitations in identifying infection without cardiac manifestations, which reinforces the distinction between electrocardiographic screening and etiological diagnosis. The study also used Grad-CAM-based visualizations; the investigation proposed here quantitatively examines two other explainers.
+
+\subsection{Explainability in electrocardiography}
+The review of 45 studies by Taleban et al. \cite{taleban} organizes XAI methods into the five families summarized in Table~\ref{tab:families}. Gradient-based maps have potentially high temporal resolution, but they depend on the model's properties and may be unstable. Perturbation methods directly expose the response to input modifications; their interpretation depends on how the signal is altered. None of these properties, by itself, implies higher fidelity in a specific task.
+\begin{table}[t]
+\caption{XAI families and their relation to the protocol, based on \cite{taleban}.}
+\label{tab:families}\centering\footnotesize
+\begin{tabular}{@{}p{0.30\columnwidth}p{0.62\columnwidth}@{}}\toprule
+Family & Relation to the analysis \\ \midrule
+Gradients & Local attribution; IG is the selected method.\\
+Perturbation & Response to input changes; Occlusion is the selected method.\\
+Intrinsic & Transparency tied to the architecture; the classifier is not altered.\\
+Sequential & Exploits the temporal dependencies of the ECG.\\
+Counterfactual and examples & Contrastive modification of the input to change the decision.\\\bottomrule
+\end{tabular}
+\end{table}
+
+In the review, backpropagation appears in 25 of the 45 studies, perturbation in 14, and counterfactuals in three; the categories are not mutually exclusive \cite{taleban}. Frequency of use does not demonstrate superiority.
+
+Wagner et al. \cite{wagner} investigated local and patient-group-aggregated attributions, with sanity checks and comparison against clinical rules. The study includes Integrated Gradients among the evaluated methods \cite{taleban}. Suh et al. \cite{suh} compared 11 attribution techniques on ECG, considering localization, pointing relevance, and degradation. Turbé et al. \cite{turbe} discuss the quantitative evaluation of explainers for time series, including signals with known discriminative properties. These works motivate the use of quantitative controls and the separation between fidelity to the model and clinical correspondence.
+
+Sundararajan et al. \cite{ig} formulated IG by integrating gradients between a baseline and the point of interest. Its completeness property allows the numerical consistency of the output decomposition to be verified. Zeiler and Fergus \cite{occlusion} used occlusion to investigate relevant regions in convolutional networks. Applied to the ECG, the approach replaces signal intervals and quantifies the effect on the output. The Captum library \cite{captum} provides implementations of both methods in PyTorch, allowing the model and the evaluation environment to be shared.
+
+\subsection{Counterfactual explanations for time series}
+Paredes Cetina et al. \cite{confettipub} proposed CONFETTI, a counterfactual explanation method for multivariate time series classification. The approach searches for a reference instance with a different prediction, identifies relevant subsequences (optionally via CAM), performs substitutions, and uses multi-objective optimization to explore confidence, proximity, and sparsity. The paper's experiments cover seven datasets from the UEA archive and two convolutional architectures. These experiments do not constitute validation of the method for Chagas screening.
+
+Within the counterfactual family, Tanyel et al. \cite{tanyel} studied contrastive changes in ECGs for myocardial infarction. Taleban et al. \cite{taleban} stress the need to preserve morphology and inter-lead relationships and to evaluate stability, in addition to validity and proximity. These conditions are particularly important when the signal is edited with data from another patient.
+
+The public CONFETTI code \cite{confettirepo} supports PyTorch classifiers. While IG and Occlusion assign relevance to the input for the current decision, CONFETTI searches for a modified input that changes the decision. This difference restricts the primary comparison to attribution methods.
+
+\section{Materials and methods}
+Fig.~\ref{fig:method} summarizes the protocol: the selected ECGs are fed to the frozen classifier, whose output for the operating class is explained by IG and Occlusion; the resulting maps are evaluated in a paired manner for fidelity, robustness, and cost, and the differences between methods are estimated per patient.
+\begin{figure*}[!t]
+\centering
+\includegraphics[width=\textwidth]{figuras/esquema_metodo_en.pdf}
+\caption{Overview of the method. (1) One exam per patient is drawn from CODE-15\% and rebuilt as a $12\times4096$-sample input with zero padding at the borders. (2) The frozen ensemble of 15 ResNet1d models produces $p(x)$; the operating class $c$ defines the explained function $s_c$. (3) IG integrates gradients from a zero baseline and Occlusion replaces 160 ms windows of one lead; both are aggregated into 768 windows. (4) Fidelity compares the drop in $s_c$ when masking the prioritized windows with the drop under random orderings (area $F$); robustness compares maps under noise and baseline wander; cost and completeness are recorded. (5) The per-patient IG$-$Occlusion differences receive 95\% CIs from a paired bootstrap.}
+\label{fig:method}
+\end{figure*}
+
+\subsection{Data and patient selection}
+CODE-15\% contains 345,779 exams from 233,770 patients, collected by the telehealth network of Minas Gerais, Brazil \cite{code15}. We used the WFDB records generated by the PhysioNet 2025 challenge preparation script \cite{challenge} from the original HDF5 files, which also provides the self-reported binary Chagas labels. Signals were matched to the labels and to the \texttt{exams.csv} file by \texttt{exam\_id}, without using row order as an identifier. Of the 343,424 labeled exams, 669 had no corresponding record and were excluded, leaving 342,755 exams from 233,220 patients; there was no \texttt{patient\_id} mismatch between sources.
+
+One exam per patient was drawn and then the patient order, both with a fixed seed (42), before any explanation was generated. The extended sample comprised 80 distinct patients, 40 per self-reported label; the pilot corresponds to the first ten of each label in that order (20 patients). Selection did not depend on model confidence or on the appearance of the maps. Records with non-finite values or an entirely null signal would have been excluded; none of the drawn records met these criteria. An independent set of 2,000 patients (1,000 per label), not used for the explanations, was reserved to verify the classifier.
+
+The input kept the 12 leads in their original order, 4096 samples at 400 Hz, in 32-bit floating point and in the native scale, without per-exam normalization, as in the original repository \cite{ecgrepo}. The challenge script removes samples that are simultaneously zero in all leads at the borders of the trace. Because CODE-15\% centers shorter traces with zeros on both sides, the $12\times4096$ input was rebuilt with centered padding, with $\lfloor(4096-L)/2\rfloor$ zeros on the left for a record of $L$ samples. The useful region was estimated from the simultaneous zeros at the borders of all channels; mean padding in the sample was 21\% of the samples. This is a heuristic, as the tensor carries no explicit original length.
+
+\subsection{Classifier and baseline}
+We used the public weights of the 15 one-dimensional residual networks of \cite{jidling} in the variant trained with all positive cases \cite{pesos}, with the unmodified architecture of the original repository \cite{ecgrepo}, evaluation mode enabled, and frozen parameters. If $z_j(x)$ is the pre-activation output of member $j$, we define
+\begin{equation}
+ p(x)=\frac{1}{15}\sum_{j=1}^{15}\sigma(z_j(x)),
+ \quad \sigma(z)=\frac{1}{1+e^{-z}}.
+\end{equation}
+We used the threshold $\tau=0.71$, defined in the original study for a high-specificity screening setting, and $\tau=0.60$ as a sensitivity analysis \cite{jidling}. These values were not recalibrated. The operating class is $c=\mathbf{1}[p(x)>\tau]$ and the explained function is
+\begin{equation}\label{eq:score}
+ s_c(x)=c\,p(x)+(1-c)[1-p(x)].
+\end{equation}
+The class $c$ of the original ECG was kept fixed in the degradation curve and in the maps under perturbation. Since $s_{1-c}=1-s_c$, the attributions for the sensitivity threshold equal the main ones with inverted sign when the class changes, and only the degradation was recomputed. Before computing the maps, the per-exam and per-member probabilities were checked against the inference path of the original code (maximum difference of $10^{-6}$), and the SHA-256 hashes of the weights were recorded.
+
+\subsection{Integrated Gradients and Occlusion}
+If $x_i$ denotes a sample in a lead and $b$ the baseline input, IG assigns
+\begin{equation}\label{eq:ig}
+ a_i^{\mathrm{IG}}(x)=(x_i-b_i)\int_0^1\frac{\partial s_c(b+\alpha(x-b))}{\partial x_i}\,d\alpha.
+\end{equation}
+The integral was approximated by Gauss--Legendre quadrature with 64 steps. The completeness error, $\left|\sum_i a_i^{\mathrm{IG}}-[s_c(x)-s_c(b)]\right|$, was recorded; values above $10^{-3}$ would trigger a rerun with 128 steps.
+
+Occlusion measures the output change when window $W$ is replaced by the baseline:
+\begin{equation}\label{eq:occ}
+ a_W^{\mathrm{Occ}}(x)=s_c(x)-s_c(x_{\setminus W}).
+\end{equation}
+It was computed with Captum \cite{captum} using 64-sample (160 ms) windows, one lead at a time, and a 64-sample stride without overlap, for a total of $12\times64=768$ windows. For IG, the signed attributions were summed within the same windows; for Occlusion, the mean of the values assigned by Captum within the window recovers the output difference. Only windows intersecting the useful region were eligible. The main baseline was the zero vector, common to both explainers; as a degradation sensitivity analysis, masking with the temporal median of each lead in the useful region was used, preserving the padding.
+
+Windows were ranked by decreasing signed attribution, prioritizing evidence in favor of the explained class; the absolute value was considered separately. Ties were broken by grid position.
+
+\subsection{Fidelity by degradation}
+Let $M_m(q,x)$ be the input after masking the fraction $q$ of eligible windows with the highest relevance according to method $m$. For $q\in\{0, 0.05, 0.10, 0.20, 0.30\}$, we define
+\begin{equation}
+ D_m(q,x)=s_c(x)-s_c(M_m(q,x)).
+\end{equation}
+Removed windows are cumulative and the selected number is rounded up; negative values of $D_m$ are kept. The random control used 20 permutations per ECG, shared across methods and baselines. The normalized area
+\begin{equation}
+ A_m(x)=\frac{1}{0.30}\int_0^{0.30}D_m(q,x)\,dq
+\end{equation}
+was computed with the trapezoidal rule, and $F_m=A_m-\overline{A}_{\mathrm{rand}}$ expresses the degradation gain over the random control. Repeating the evaluation with the median baseline, while keeping the main maps, examines whether evaluating with the same baseline favors Occlusion.
+
+\subsection{Attribution robustness}
+Additive Gaussian noise and sinusoidal baseline wander at 0.3 Hz with random phase were applied separately, with an RMS of 1\%, 3\%, and 5\% of the RMS of the useful signal of each lead. The perturbation was zero over the padded borders. Each condition had five realizations with recorded seeds, and the same perturbed inputs were given to both explainers, for a total of 30 perturbed inputs per ECG.
+
+Stability was the Spearman correlation, with mean ranks for ties, between the original and perturbed attributions over the eligible grid; constant maps would be recorded as undefined. The main estimate considers only comparisons without a class change; the class-change rate and the denominators are reported separately. Aggregation was performed first by patient and condition.
+
+\subsection{Computational cost and statistical analysis}
+The time to generate each map was measured after warm-up, with device synchronization, excluding data loading and metric evaluation, and with the order of the methods alternated across patients. We used an NVIDIA Quadro RTX 8000 GPU, PyTorch 2.5.1, and Captum 0.9.0, with cuDNN automatic algorithm selection; the maximum attribution difference with respect to deterministic mode was $10^{-6}$.
+
+For fidelity, robustness, and cost, the comparison was paired: the difference between methods was computed per patient, and 95\% confidence intervals were obtained by a percentile bootstrap with 2,000 resamples of patients, preserving the pairing. The code, parameters, and per-exam results are available in a public repository.
+
+\section{Results}
+\begin{table}[t]
+\caption{Experimental parameters.}\label{tab:setup}\centering\footnotesize
+\begin{tabular}{@{}p{0.40\columnwidth}p{0.52\columnwidth}@{}}\toprule
+Parameter & Setting \\ \midrule
+Data & CODE-15\% (WFDB) + PhysioNet 2025 labels \\
+Sample & 80 patients (40/40); pilot of 20 \\
+Model & ResNet1d, ensemble of 15 frozen members \\
+Input & $12\times4096$; 400 Hz \\
+Threshold & 0.71 (main); 0.60 (sensitivity) \\
+IG & 64 steps; Gauss--Legendre \\
+Occlusion & 1 lead $\times$ 64 samples \\
+Baseline & Zero; per-lead median (control) \\
+Degradation & 0, 5, 10, 20, and 30\%; 20 random controls \\
+Robustness & 2 types; 3 levels; 5 realizations \\
+Bootstrap & 2,000 resamples; 95\% CI \\
+Seed & 42 \\ \bottomrule
+\end{tabular}
+\end{table}
+Table~\ref{tab:setup} summarizes the experimental setup. The results below refer to the 80-patient sample; those of the pilot were consistent, with wider intervals.
+
+\subsection{Verification of the classifier and protocol}
+On the independent set of 2,000 patients, the ensemble achieved an AUROC of 0.743 (0.708 to 0.757 across members), with a sensitivity of 0.344 and a specificity of 0.926 at $\tau=0.71$. On the 80-patient sample, the AUROC was 0.783, and the operating classes were $c=0$ for 53 ECGs and $c=1$ for 27 ($49$ and $31$ with $\tau=0.60$). Because the labels are self-reported and part of CODE was used for training, these values only attest to the integrity of the input and of the baseline.
+
+The analytical test with the function $s=0.2+0.1u+0.3uv-0.1w$ reproduced, with Captum, the values in Table~\ref{tab:analytic}: IG recovered $s(x)-s(b)=0.30$, whereas the sum of the occlusions was $0.60$, since the interaction between $u$ and $v$ affects both removals. On the real ECGs, the IG completeness error had a median of $7.2\times10^{-5}$ and a maximum of $9.9\times10^{-4}$; no exam exceeded $10^{-3}$, and the 128-step rerun was not needed.
+\begin{table}[t]
+\caption{Attributions obtained in the analytical test.}\label{tab:analytic}\centering\footnotesize
+\begin{tabular}{lrr}\toprule
+Window & IG & Occlusion \\ \midrule
+$u$ & 0.25 & 0.40 \\
+$v$ & 0.15 & 0.30 \\
+$w$ & $-0.10$ & $-0.10$ \\
+Sum & 0.30 & 0.60 \\ \bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Fidelity}
+Fig.~\ref{fig:degradation} shows that masking 5\% of the prioritized windows reduced $s_c$ by about 0.23 for both methods, versus approximately 0.02 for the random control; the reduction tended to saturate near 0.32 with 30\% of the windows. Table~\ref{tab:fidelity} summarizes the gain $F_m$. Both explainers outperformed the random control in 95\% to 99\% of the patients. With the zero baseline, the paired Occ$-$IG difference was $-0.007$ [$-0.017$, $0.002$]; with the median, $-0.007$ [$-0.012$, $-0.001$]. Thus, no advantage of Occlusion was observed when the evaluation uses the same baseline; the small difference found, equivalent to about 3\% of $F$, favored IG. Signed ordering produced larger gains than ordering by absolute value (0.226 versus 0.180 for IG), and the 0.60 threshold did not change the conclusions.
+\begin{figure}[!t]
+\centering
+\includegraphics[width=\columnwidth]{figuras/degradation_en.pdf}
+\caption{Mean degradation curves ($n=80$) with zero and median baselines; bands: 95\% CI of the mean.}
+\label{fig:degradation}
+\end{figure}
+\begin{table}[t]
+\caption{Degradation gain $F_m$ (mean and 95\% CI, $n=80$).}\label{tab:fidelity}\centering\footnotesize
+\setlength{\tabcolsep}{3pt}
+\resizebox{\columnwidth}{!}{%
+\begin{tabular}{@{}llccc@{}}\toprule
+Base. & Order & IG & Occlusion & Occ$-$IG \\ \midrule
+\multicolumn{5}{@{}l}{$\tau=0.71$}\\
+Zero & signed & 0.226 [0.197, 0.255] & 0.219 [0.191, 0.248] & $-$0.007 [$-$0.017, 0.002]\\
+Zero & $|\cdot|$ & 0.180 [0.134, 0.225] & 0.172 [0.128, 0.215] & $-$0.008 [$-$0.016, $-$0.001]\\
+Med. & signed & 0.238 [0.211, 0.267] & 0.231 [0.205, 0.259] & $-$0.007 [$-$0.012, $-$0.001]\\
+Med. & $|\cdot|$ & 0.195 [0.148, 0.241] & 0.186 [0.141, 0.229] & $-$0.009 [$-$0.015, $-$0.003]\\
+\multicolumn{5}{@{}l}{$\tau=0.60$}\\
+Zero & signed & 0.233 [0.206, 0.260] & 0.226 [0.198, 0.254] & $-$0.007 [$-$0.017, 0.001]\\
+Med. & signed & 0.243 [0.216, 0.271] & 0.236 [0.209, 0.263] & $-$0.007 [$-$0.013, $-$0.001]\\ \bottomrule
+\end{tabular}}
+\end{table}
+
+Fidelity depended on the explained class: for $c=0$ ($n=53$), $F$ was 0.263 for both methods; for $c=1$ ($n=27$), 0.154 for IG and 0.133 for Occlusion. This difference is descriptive, since the operating class was not controlled in the sampling.
+
+\subsection{Robustness}
+Table~\ref{tab:robust} and Fig.~\ref{fig:robust} present the stability. The perturbations rarely changed the class (at most 1.2\% of the inputs, with 5\% Gaussian noise) and there were no constant maps. Stability decreased with the perturbation level for both methods and was higher for Occlusion in every condition. The difference was small under baseline wander (up to 0.003) and more evident under Gaussian noise, a condition in which IG also showed greater dispersion across patients. Considering all inputs, including those that changed class, the differences were practically the same.
+\begin{table}[t]
+\caption{Spearman correlation between original and perturbed maps (95\% CI, $n=80$).}\label{tab:robust}\centering\footnotesize
+\setlength{\tabcolsep}{3pt}
+\resizebox{\columnwidth}{!}{%
+\begin{tabular}{@{}lccc@{}}\toprule
+Condition & IG & Occlusion & Occ$-$IG \\ \midrule
+Gauss. 1\% & 0.985 [0.975, 0.993] & 0.997 [0.996, 0.997] & 0.011 [0.004, 0.021]\\
+Gauss. 3\% & 0.959 [0.941, 0.974] & 0.982 [0.979, 0.985] & 0.023 [0.010, 0.041]\\
+Gauss. 5\% & 0.942 [0.919, 0.958] & 0.965 [0.960, 0.970] & 0.024 [0.010, 0.044]\\
+Wander 1\% & 0.999 [0.998, 0.999] & 0.999 [0.999, 0.999] & 0.001 [0.000, 0.001]\\
+Wander 3\% & 0.993 [0.992, 0.995] & 0.995 [0.995, 0.996] & 0.002 [0.001, 0.004]\\
+Wander 5\% & 0.986 [0.983, 0.988] & 0.989 [0.988, 0.991] & 0.003 [0.001, 0.006]\\ \bottomrule
+\end{tabular}}
+\end{table}
+\begin{figure}[!t]
+\centering
+\includegraphics[width=\columnwidth]{figuras/robustness_en.pdf}
+\caption{Attribution stability by perturbation type and level ($n=80$; bars: 95\% CI).}
+\label{fig:robust}
+\end{figure}
+
+\subsection{Cost and agreement}
+The median time per map was 0.78 s (IQR 0.77--0.81) for IG and 3.42 s (IQR 3.42--3.45) for Occlusion, with a median ratio of 4.41 [4.37, 4.43]; similar values were observed for the 2,400 map pairs under perturbation. The Spearman correlation between the two methods' maps on the original ECG was 0.763 [0.730, 0.794], and the overlap (Jaccard index) between the top 10\% most relevant windows was 0.710 [0.672, 0.746]. Both concentrated about 40\% of the supporting evidence in leads I, II, and aVR and assigned about 3\% to lead III.
+
+\subsection{ECGs with and without Chagas}
+Fig.~\ref{fig:cases} shows two correctly classified cases. In the ECG with Chagas ($p=0.90$, $c=1$), the most relevant window lies in V6, over a QRS complex, and is highlighted by both methods; the prioritized windows fall mostly on the QRS complexes of V6 and aVL, while regions of II reduce the output. In the ECG without Chagas ($p=0.07$, $c=0$), the evidence for the negative class is spread regularly over the beats of I, II, aVR, and V3, and leads V4 and V6 contribute against this class. In both cases, masking 5\% of the indicated windows reduced the output far more than chance (0.09 versus 0.00 and 0.28 versus 0.02).
+
+In the group comparison (Fig.~\ref{fig:groups}), the supporting IG evidence in ECGs with Chagas shifted toward the precordial leads, especially V6 (13.8\% versus 5.3\%), V1 (10.1\% versus 7.4\%), and V4 (7.9\% versus 2.1\%), whereas in ECGs without Chagas it predominated in leads I, II, and aVR (II: 16.0\% versus 11.1\%). Because the explained class differs between groups, this distribution indicates which leads support each decision of the model, not a diagnostic pattern. Fidelity was similar between methods in both groups (with Chagas: 0.213 for IG and 0.209 for Occlusion; without Chagas: 0.239 and 0.230). The lower stability of IG was concentrated in ECGs without Chagas: under 5\% Gaussian noise, the correlation was 0.914 for IG and 0.958 for Occlusion in that group, versus 0.968 and 0.973 in the group with Chagas.
+\begin{figure*}[!t]
+\centering
+\includegraphics[width=\textwidth]{figuras/casos_com_sem_chagas_en.pdf}
+\caption{Explanations for an ECG with Chagas (a) and one without Chagas (b), both correctly classified. In the three leads shown, blue bands mark the top 5\% windows by IG attribution and red marks at the base those of Occlusion; arrows indicate the window that most supports and the one that most opposes the explained class. The maps show the 12 leads over time (red: supports the class; blue: opposes it), with the most relevant window highlighted. Bottom: the degradation curve of the same ECG; the arrow indicates the drop in $s_c$ when masking 5\% of the windows prioritized by IG, compared with the random control.}
+\label{fig:cases}
+\end{figure*}
+\begin{figure*}[!t]
+\centering
+\includegraphics[width=\textwidth]{figuras/grupos_com_sem_chagas_en.pdf}
+\caption{Comparison between the 40 ECGs with and the 40 without Chagas. (a) Mean share of supporting IG evidence per lead: arrows indicate the largest differences between groups (V6 in ECGs with Chagas; II in those without) and the low contribution of III. (b) Fidelity gain $F$ per patient (dots) and mean with 95\% CI: IG and Occlusion lie above chance ($F=0$) and close to each other in both groups. (c) Spearman correlation between original and Gaussian-noise maps: the arrow highlights the larger stability drop of IG in ECGs without Chagas.}
+\label{fig:groups}
+\end{figure*}
+
+\section{Discussion and limitations}
+For this classifier and this granularity, IG and Occlusion produced practically equivalent rankings in terms of fidelity. The hypothesis that degradation with a zero baseline would favor Occlusion was not confirmed: the difference was small and, when different from zero, favored IG. A plausible explanation is that, with 160 ms windows and little interaction across windows, the sum of integrated gradients and individual removal prioritize similar regions, which is consistent with the observed agreement between maps. The analytical test shows, however, that the methods diverge when interactions are strong, which may explain the ECGs with lower agreement.
+
+The higher stability of Occlusion under Gaussian noise is consistent with the fact that occlusion responds to the removal of an entire window, whereas IG accumulates gradients sample by sample, which are more sensitive to high-frequency components. Under slow baseline wander, both were nearly invariant. The drop in IG stability was concentrated in ECGs without Chagas, whose evidence for the negative class is spread more uniformly across beats; in this situation, small amplitude variations more easily change the window ranking. On the other hand, IG was about 4.4 times faster and offers a numerical consistency check through completeness, which favors its use in larger-scale audits.
+
+Masking a single lead in isolation can break inter-channel relationships and introduce inputs outside the observed distribution. The analysis with different baselines reduces the dependence on a single choice but does not resolve physiological plausibility. The lower fidelity for the positive class suggests more distributed evidence in these ECGs, which deserves investigation with samples stratified by the predicted class.
+
+There are also data-related limitations: the labels are self-reported, part of the CODE cohort was used to develop the network, and the input was rebuilt from the records converted by the challenge, with centered padding and 16-bit quantization. The sample does not constitute independent external validation, and the balancing serves an operational purpose and does not represent disease prevalence. There are no expert annotations of diagnostic regions; fidelity to the model and stability do not guarantee clinical relevance. The sample size limits population-level inferences.
+
+\section{Conclusion}
+A paired protocol was carried out to evaluate the fidelity, robustness, and cost of IG and Occlusion on an ECG-based Chagas classifier, using 80 patients from CODE-15\%. Both explainers were faithful to the model relative to the random control and equivalent to each other, including with Occlusion's masking baseline. IG was about 4.4 times faster and numerically consistent; Occlusion was slightly more stable under Gaussian noise. The moderate-to-high agreement between maps indicates that the methods tend to highlight similar regions but are not interchangeable. Future work should include expert annotations, external cohorts, stratification by the predicted class, and counterfactual explanations that preserve inter-lead coherence.
+
+\bibliographystyle{IEEEtran}
+\bibliography{referencias_en}
+\end{document}
