@@ -99,6 +99,96 @@ Um explicador fiel aponta janelas cuja remoção derruba a saída muito mais rá
 (valores ilustrativos, próximos das médias observadas). Como o próprio Occlusion já usa mascaramento, a avaliação é
 repetida com uma segunda referência (mediana de cada derivação) para não favorecê-lo.
 
+## Resultados
+
+80 pacientes distintos do CODE-15% (40 com Chagas autodeclarada, 40 sem). Valores entre colchetes são intervalos de
+confiança de 95% (bootstrap pareado por paciente). Tabelas completas em [`RESULTS.md`](RESULTS.md).
+
+### O modelo funciona como esperado
+
+Antes de explicar o modelo, foi verificado que ele foi carregado corretamente: em 2.000 pacientes que não entraram no
+estudo das explicações, a AUROC foi **0,74**, com especificidade de **93%** no limiar de triagem (0,71) — compatível
+com o artigo original (0,80 na validação interna, com rótulos sorológicos). Nenhum resultado abaixo depende de o modelo
+ser bom; ele apenas precisa ser o modelo publicado.
+
+### 1. Fidelidade — os dois métodos apontam regiões que o modelo realmente usa
+
+![Curvas de degradação](results/figures/degradation_full80.png)
+
+*Queda da saída do modelo à medida que se apagam as janelas consideradas mais relevantes (azul: IG; vermelho:
+Occlusion) ou janelas ao acaso (cinza). À esquerda, janelas apagadas com zeros; à direita, com a mediana de cada derivação.*
+
+- Apagar só **5%** das janelas apontadas pelos explicadores derruba a saída em **≈ 0,23**; apagar 5% ao acaso, em
+  apenas **≈ 0,02** — os mapas são **cerca de 10 vezes mais informativos que o acaso**.
+- Ganho de fidelidade: **IG 0,226** [0,197; 0,255] e **Occlusion 0,219** [0,191; 0,248]; positivo em 95–99% dos pacientes.
+- **Empate técnico.** Esperava-se que o Occlusion levasse vantagem, porque a avaliação apaga janelas do mesmo jeito que
+  ele. Isso **não aconteceu**: a diferença (−0,007) é pequena e, quando significativa, favorece o IG. Trocar o zero
+  pela mediana não muda a conclusão.
+- Ordenar as janelas **pelo sinal** (evidência a favor da decisão) funciona melhor que pelo valor absoluto
+  (0,226 vs 0,180): misturar regiões que aumentam e que diminuem a saída piora a explicação.
+
+### 2. Robustez — o Occlusion é um pouco mais estável ao ruído
+
+![Robustez](results/figures/robustness_full80.png)
+
+*Semelhança (Spearman) entre o mapa do ECG original e o mapa do mesmo ECG com ruído. 1,00 = mapa idêntico.*
+
+- Os dois métodos são **muito estáveis**: correlação ≥ 0,94 em todas as condições.
+- Com **ruído gaussiano** (chiado de alta frequência), o IG oscila mais: a 5% do sinal, **0,942 (IG) vs 0,965
+  (Occlusion)**. O Occlusion avalia janelas inteiras de 160 ms, o que "amortece" o ruído; o IG soma gradientes amostra
+  a amostra, que reagem mais a ele.
+- Com **deriva de linha de base** (oscilação lenta, como respiração), os dois ficam praticamente inalterados (≥ 0,986).
+- O ruído quase nunca mudou a decisão do modelo (no máximo 1,2% dos casos, no nível mais alto).
+
+### 3. Custo — o IG é cerca de 4 vezes mais rápido
+
+| Método | Tempo por mapa (mediana, GPU RTX 8000) |
+|---|---|
+| Integrated Gradients | **0,78 s** |
+| Occlusion | **3,42 s** (4,4× mais lento) |
+
+O IG também traz uma checagem matemática embutida (*completude*: as atribuições somam a variação da saída). O erro foi
+menor que 0,001 em **todos** os 80 exames, ou seja, as explicações do IG são numericamente confiáveis com 64 passos.
+
+### 4. Os dois métodos concordam, mas não são intercambiáveis
+
+- Correlação entre os mapas de IG e Occlusion: **0,76**; das 10% janelas mais relevantes, **71%** coincidem.
+- Ambos concentram ≈ 40% da evidência nas derivações **I, II e aVR** e quase nada na **III** (≈ 3%).
+- Divergências aparecem quando regiões do ECG **interagem** entre si: o IG divide o efeito da interação, o Occlusion o
+  conta em cada janela (ver o teste analítico em `tests/`). Exemplo do paciente com maior divergência:
+
+![Exemplo discordante](results/figures/example_discordante_full80.png)
+
+*Cada derivação com dois mapas embaixo: IG (faixa superior; vermelho = favorece a decisão) e Occlusion (faixa inferior;
+laranja = favorece a decisão), por janela de 160 ms.*
+
+### Hipóteses avaliadas
+
+| Hipótese | Resultado |
+|---|---|
+| Os dois explicadores são melhores que o acaso | ✅ Confirmada |
+| O Occlusion é favorecido pela forma de avaliar | ❌ Refutada — empate, leve vantagem do IG |
+| Ordenar pelo sinal é melhor que pelo valor absoluto | ✅ Confirmada |
+| O IG converge com 64 passos | ✅ Confirmada |
+| O Occlusion é mais estável que o IG | ✅ Confirmada (efeito pequeno, só com ruído gaussiano) |
+| A estabilidade cai com mais ruído | ✅ Confirmada |
+| O IG é mais barato | ✅ Confirmada (4,4×) |
+| Os métodos concordam apenas parcialmente | ✅ Confirmada |
+
+## Conclusões
+
+1. **Os dois métodos explicam bem o modelo.** IG e Occlusion identificam regiões do ECG das quais o classificador de
+   Chagas realmente depende, com fidelidade praticamente igual.
+2. **Na prática, o IG é a melhor escolha padrão:** é ~4 vezes mais rápido, tem checagem de consistência embutida e não
+   perde em fidelidade — vantajoso para auditar muitos exames.
+3. **O Occlusion vale quando o sinal é ruidoso** ou quando se quer uma leitura direta ("o que acontece se eu apagar
+   este trecho?"), pois seus mapas variam menos com ruído de alta frequência.
+4. **Usar os dois juntos é informativo:** quando concordam, a explicação é mais confiável; quando divergem, há indício
+   de interação entre regiões do sinal que merece inspeção.
+5. **Limites:** estes resultados medem fidelidade **ao modelo**, não relevância **clínica**. Não há marcação de
+   cardiologistas, os rótulos são autodeclarados, parte do CODE foi usada no treino do modelo e apagar uma derivação
+   isolada pode gerar sinais pouco realistas. Os mapas servem para **auditar** o classificador, não para diagnosticar.
+
 ## Estrutura
 
 ```
