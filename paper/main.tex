@@ -25,15 +25,9 @@ A doença de Chagas, causada pelo protozoário \textit{Trypanosoma cruzi}, const
 
 Uma dificuldade desse tipo de abordagem é a ausência de uma justificativa explícita para cada saída do classificador. A rede pode utilizar características associadas a alterações de condução ou repolarização, mas também pode explorar artefatos ou padrões próprios da aquisição. Uma probabilidade elevada, isoladamente, não permite distinguir essas possibilidades. A inteligência artificial explicável (XAI) fornece instrumentos para examinar a dependência da saída em relação ao sinal, sem necessariamente estabelecer a causa fisiopatológica de uma alteração.
 
-O problema é especialmente importante em ECGs multiderivação: os canais não são independentes, as ondas possuem organização temporal e alterações discretas podem modificar a morfologia. A interpretação de uma atribuição exige, portanto, considerar a localização temporal, a derivação e o comportamento do explicador diante de pequenas mudanças no sinal. A revisão de Taleban et al. \cite{taleban} evidencia a diversidade de abordagens de XAI e a heterogeneidade dos critérios empregados para avaliá-las. A Fig.~\ref{fig:ecg_lit} exemplifica diferenças de morfologia e ritmo entre traçados eletrocardiográficos.
-\begin{figure}[!t]
-\centering
-\includegraphics[width=\columnwidth]{figuras/ecg_taleban.pdf}
-\caption{Traçados de ECG em ritmo normal, infarto do miocárdio e fibrilação atrial. Reprodução de \cite{taleban}.}
-\label{fig:ecg_lit}
-\end{figure}
+O problema é especialmente importante em ECGs multiderivação: os canais não são independentes, as ondas possuem organização temporal e alterações discretas podem modificar a morfologia. A interpretação de uma atribuição exige, portanto, considerar a localização temporal, a derivação e o comportamento do explicador diante de pequenas mudanças no sinal. A revisão de Taleban et al. \cite{taleban} evidencia a diversidade de abordagens de XAI e a heterogeneidade dos critérios empregados para avaliá-las.
 
-Este trabalho investiga em quais condições Integrated Gradients (IG) e Occlusion fornecem explicações fiéis, estáveis e computacionalmente viáveis para um classificador de Chagas baseado em ECG. A escolha contrapõe um método baseado em gradientes a um método baseado em perturbação, mantendo fixos o classificador e as instâncias. A aplicação destina-se ao apoio à revisão de resultados automatizados por profissionais de saúde e à auditoria do classificador. O estudo compara soluções existentes, sem propor um novo algoritmo nem validar uma ferramenta diagnóstica.
+Este trabalho investiga em quais condições Integrated Gradients (IG) e Occlusion fornecem explicações fiéis, estáveis e computacionalmente viáveis para um classificador de Chagas baseado em ECG. A escolha contrapõe um método baseado em gradientes a um método baseado em perturbação, mantendo fixos o classificador e as instâncias. A aplicação destina-se ao apoio à revisão de resultados automatizados por profissionais de saúde e à auditoria do classificador. O estudo compara soluções existentes, sem propor um novo algoritmo nem validar uma ferramenta diagnóstica. O protocolo completo é resumido na Fig.~\ref{fig:metodo} e exemplificado, para um ECG com e outro sem Chagas, na Fig.~\ref{fig:casos}.
 
 \section{Trabalhos relacionados}
 \subsection{Classificação da doença de Chagas por ECG}
@@ -54,26 +48,14 @@ Contrafactual e exemplos & Modificação contrastiva da entrada para alterar a d
 \end{tabular}
 \end{table}
 
-Na revisão, a retropropagação aparece em 25 dos 45 estudos, a perturbação em 14 e os contrafactuais em três; as categorias não são mutuamente exclusivas \cite{taleban}. A distribuição das famílias e suas interseções é apresentada na Fig.~\ref{fig:familias_lit}. A frequência de uso não demonstra superioridade.
-\begin{figure}[!t]
-\centering
-\includegraphics[width=\columnwidth]{figuras/familias_taleban.pdf}
-\caption{Distribuição e sobreposição das famílias de XAI nos 45 estudos analisados. Reprodução de \cite{taleban}.}
-\label{fig:familias_lit}
-\end{figure}
+Na revisão, a retropropagação aparece em 25 dos 45 estudos, a perturbação em 14 e os contrafactuais em três; as categorias não são mutuamente exclusivas \cite{taleban}. A frequência de uso não demonstra superioridade.
 
 Wagner et al. \cite{wagner} investigaram atribuições locais e agregadas por grupos de pacientes, com verificações de sanidade e comparação com regras clínicas. O estudo inclui Integrated Gradients entre os métodos avaliados \cite{taleban}. Suh et al. \cite{suh} compararam 11 técnicas de atribuição em ECG, considerando localização, relevância pontual e degradação. Turbé et al. \cite{turbe} discutem a avaliação quantitativa de explicadores em séries temporais, inclusive com sinais de propriedades discriminativas conhecidas. Esses trabalhos motivam o uso de controles quantitativos e a separação entre fidelidade ao modelo e correspondência clínica.
 
 Sundararajan et al. \cite{ig} formularam IG a partir da integração dos gradientes entre uma referência e o ponto de interesse. Sua propriedade de completude permite verificar a consistência numérica da decomposição da saída. Zeiler e Fergus \cite{occlusion} empregaram oclusão para investigar regiões relevantes em redes convolucionais. Aplicada ao ECG, a abordagem substitui intervalos do sinal e quantifica o efeito na saída. A biblioteca Captum \cite{captum} disponibiliza implementações dos dois métodos em PyTorch, permitindo compartilhar o modelo e o ambiente de avaliação.
 
 \subsection{Explicações contrafactuais para séries temporais}
-Paredes Cetina et al. \cite{confettipub} propuseram CONFETTI, um método de explicações contrafactuais para classificação de séries temporais multivariadas. A abordagem busca uma instância de referência com predição diferente, identifica subsequências relevantes (opcionalmente por CAM), realiza substituições e emprega otimização multiobjetivo para explorar confiança, proximidade e esparsidade. Os experimentos do artigo abrangem sete conjuntos do arquivo UEA e duas arquiteturas convolucionais. A Fig.~\ref{fig:confetti_lit} apresenta um exemplo comparativo publicado pelos autores, em uma dimensão de uma série temporal multivariada. Esses experimentos não constituem validação do método para triagem de Chagas.
-\begin{figure*}[!t]
-\centering
-\includegraphics[width=.85\textwidth]{figuras/contrafactuais_confetti.pdf}
-\caption{Explicações contrafactuais de CONFETTI, CoMTE e TSEvo, com o mapa de ativação do vizinho de classe alternativa. Reprodução de \cite{confetti}.}
-\label{fig:confetti_lit}
-\end{figure*}
+Paredes Cetina et al. \cite{confettipub} propuseram CONFETTI, um método de explicações contrafactuais para classificação de séries temporais multivariadas. A abordagem busca uma instância de referência com predição diferente, identifica subsequências relevantes (opcionalmente por CAM), realiza substituições e emprega otimização multiobjetivo para explorar confiança, proximidade e esparsidade. Os experimentos do artigo abrangem sete conjuntos do arquivo UEA e duas arquiteturas convolucionais. Esses experimentos não constituem validação do método para triagem de Chagas.
 
 Na família contrafactual, Tanyel et al. \cite{tanyel} estudaram alterações contrastivas em ECG para infarto do miocárdio. Taleban et al. \cite{taleban} destacam a necessidade de preservar morfologia e relações entre derivações e de avaliar estabilidade, além de validade e proximidade. Essas condições são particularmente importantes quando o sinal é editado com dados de outro paciente.
 
