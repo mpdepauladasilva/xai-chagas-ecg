@@ -1,0 +1,133 @@
+{
+  "n_members": 15,
+  "members": [
+    "model0/all",
+    "model1/all",
+    "model10/all",
+    "model11/all",
+    "model12/all",
+    "model13/all",
+    "model14/all",
+    "model2/all",
+    "model3/all",
+    "model4/all",
+    "model5/all",
+    "model6/all",
+    "model7/all",
+    "model8/all",
+    "model9/all"
+  ],
+  "sha256": {
+    "model0/all": "90b816e240aa0cb9817a43e0d289786bc2667f39bd4fede5d50252dade3b65e5",
+    "model1/all": "00d2f8b02bc55ef6658620567048bad296fbad701559b75e9ea35cae0580f289",
+    "model10/all": "11f72632d3a79dfb3ff0ecc3f40b27e1d4709190ca65b248f115fad51a19e46e",
+    "model11/all": "2efbef81de65ece39928f698874522dda9fcf2cfc32aa7aa74de14a4df55559a",
+    "model12/all": "4ddebe44279fa3921824d27dceacc0689ea957872ba84a37fe155d82b14269fa",
+    "model13/all": "a570f5c57f1b422cee16c4784b4228c282fcca577445a4876e8cecbb2b9405a9",
+    "model14/all": "ecd9fd511426acbb46655ba9b0f2d71a2666703f3e4aee6adcf7dd92186140a8",
+    "model2/all": "565e08ae77445a4e3c38fc8bfc6041b9869bafef24ed369079004fcccbbe6d04",
+    "model3/all": "59aee10e2dfd132c6935cbaf1b41de25fc3ba50fcb66f723aee2ba294d485025",
+    "model4/all": "687c2c690f0f49ebc5da1c7ec3021919a5dade0bd0dfdcde5c7b04ccd2daefbd",
+    "model5/all": "7d056ae703c384b827bba9ba13021dfc5f40540cb688ba87363eda9a5fff3d76",
+    "model6/all": "1325f08b73474cab5788dc97cbe8f159f515fa7955294cc38b8fbc89e662b92e",
+    "model7/all": "318f51dd6b0004f3a4f97e69cd06e04f5a1be6aa80fe161a680437c749abfe76",
+    "model8/all": "7392a5dff5910e64db5aa22464322c7b73d633da112ee88b68f78dfd34ef4f74",
+    "model9/all": "5af7b313f815c648c494d1c9cfc2c0335ab114cb5e3d52399a8f8c135117b091"
+  },
+  "torch": "2.5.1+cu124",
+  "device": "Quadro RTX 8000",
+  "results": {
+    "sample": {
+      "n": 80,
+      "n_pos": 40,
+      "auroc_ensemble": 0.7825,
+      "auroc_members": [
+        0.77,
+        0.80375,
+        0.78125,
+        0.7775,
+        0.755,
+        0.7706249999999999,
+        0.7825,
+        0.76625,
+        0.7881250000000001,
+        0.73375,
+        0.776875,
+        0.7393749999999999,
+        0.750625,
+        0.759375,
+        0.765
+      ],
+      "tau_0.71": {
+        "tp": 21,
+        "fn": 19,
+        "tn": 34,
+        "fp": 6,
+        "sens": 0.525,
+        "spec": 0.85
+      },
+      "tau_0.6": {
+        "tp": 23,
+        "fn": 17,
+        "tn": 32,
+        "fp": 8,
+        "sens": 0.575,
+        "spec": 0.8
+      },
+      "tau_0.5": {
+        "tp": 28,
+        "fn": 12,
+        "tn": 28,
+        "fp": 12,
+        "sens": 0.7,
+        "spec": 0.7
+      }
+    },
+    "auroc_check": {
+      "n": 2000,
+      "n_pos": 1000,
+      "auroc_ensemble": 0.7430649999999999,
+      "auroc_members": [
+        0.740105,
+        0.73175,
+        0.727182,
+        0.756834,
+        0.7301664999999999,
+        0.7389889999999999,
+        0.741943,
+        0.7290350000000001,
+        0.75183,
+        0.708408,
+        0.7445649999999999,
+        0.709039,
+        0.7117789999999999,
+        0.7239859999999999,
+        0.716021
+      ],
+      "tau_0.71": {
+        "tp": 344,
+        "fn": 656,
+        "tn": 926,
+        "fp": 74,
+        "sens": 0.344,
+        "spec": 0.926
+      },
+      "tau_0.6": {
+        "tp": 512,
+        "fn": 488,
+        "tn": 824,
+        "fp": 176,
+        "sens": 0.512,
+        "spec": 0.824
+      },
+      "tau_0.5": {
+        "tp": 656,
+        "fn": 344,
+        "tn": 694,
+        "fp": 306,
+        "sens": 0.656,
+        "spec": 0.694
+      }
+    }
+  }
+}

@@ -1,0 +1,248 @@
+\documentclass[conference]{IEEEtran}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage[brazil]{babel}
+\usepackage{amsmath,amssymb,booktabs,array,graphicx,cite,url}
+\usepackage[hidelinks]{hyperref}
+\renewcommand{\abstractname}{Resumo}
+\renewcommand{\IEEEkeywordsname}{Palavras-chave}
+\title{Avaliação da Fidelidade e Robustez de Métodos de Inteligência Artificial Explicável na Triagem da Doença de Chagas por Eletrocardiogramas}
+\author{\IEEEauthorblockN{Jhonatas Costa Oliveira\quad Stanley de Carvalho Monteiro\quad Mateus de Paula da Silva}
+\IEEEauthorblockA{\textit{Programa de Pós-Graduação em Engenharia Elétrica (PPGEE)}\\
+\textit{Universidade Federal do Amazonas (UFAM)}\\
+jhonatas.oliveira@ufam.edu.br\quad stanley.monteiro@ufam.edu.br\\
+mateus.paula@ufam.edu.br}}
+\begin{document}
+\maketitle
+\begin{abstract}
+Modelos de aprendizado profundo aplicados a eletrocardiogramas (ECGs) podem auxiliar na seleção de indivíduos para investigação confirmatória da doença de Chagas. Entretanto, a saída de um classificador não esclarece quais componentes do sinal sustentam sua decisão. Este trabalho estabelece uma comparação pareada entre Integrated Gradients (IG) e Occlusion sobre um conjunto de 15 redes residuais previamente treinadas, sem modificar seus pesos. Foram analisados ECGs de 12 derivações de 80 pacientes distintos do CODE-15\%, com rótulos de Chagas do desafio PhysioNet 2025, considerando fidelidade por degradação da saída, estabilidade frente a perturbações e custo computacional. Os dois explicadores superaram o controle aleatório (ganho de área de 0,226 para IG e 0,219 para Occlusion) e não diferiram de forma relevante em fidelidade, inclusive com a referência de mascaramento usada pela própria oclusão. IG foi 4,4 vezes mais rápido e apresentou erro de completude inferior a $10^{-3}$ em todos os exames, enquanto Occlusion foi ligeiramente mais estável sob ruído gaussiano (correlação de Spearman de 0,965 contra 0,942 a 5\% do valor eficaz). A concordância entre os mapas foi moderada a alta, sem torná-los intercambiáveis.
+\end{abstract}
+\begin{IEEEkeywords}
+Inteligência artificial explicável, eletrocardiograma, doença de Chagas, Integrated Gradients, Occlusion, fidelidade, robustez.
+\end{IEEEkeywords}
+\section{Introdução}
+A doença de Chagas, causada pelo protozoário \textit{Trypanosoma cruzi}, constitui um problema de saúde pública particularmente relevante na América Latina. A identificação de indivíduos que necessitam de investigação adicional é dificultada pela ausência de sintomas em parte da população infectada. O ECG é um exame não invasivo amplamente utilizado para avaliar a atividade elétrica cardíaca e pode contribuir para estratégias de triagem, embora não substitua a investigação sorológica. Jidling et al. \cite{jidling} investigaram a classificação da doença a partir de ECGs de 12 derivações, utilizando uma rede neural residual. Os resultados publicados indicam desempenho dependente da coorte e da manifestação cardíaca da doença.
+
+Uma dificuldade desse tipo de abordagem é a ausência de uma justificativa explícita para cada saída do classificador. A rede pode utilizar características associadas a alterações de condução ou repolarização, mas também pode explorar artefatos ou padrões próprios da aquisição. Uma probabilidade elevada, isoladamente, não permite distinguir essas possibilidades. A inteligência artificial explicável (XAI) fornece instrumentos para examinar a dependência da saída em relação ao sinal, sem necessariamente estabelecer a causa fisiopatológica de uma alteração.
+
+O problema é especialmente importante em ECGs multiderivação: os canais não são independentes, as ondas possuem organização temporal e alterações discretas podem modificar a morfologia. A interpretação de uma atribuição exige, portanto, considerar a localização temporal, a derivação e o comportamento do explicador diante de pequenas mudanças no sinal. A revisão de Taleban et al. \cite{taleban} evidencia a diversidade de abordagens de XAI e a heterogeneidade dos critérios empregados para avaliá-las. A Fig.~\ref{fig:ecg_lit} exemplifica diferenças de morfologia e ritmo entre traçados eletrocardiográficos.
+\begin{figure}[!t]
+\centering
+\includegraphics[width=\columnwidth]{figuras/ecg_taleban.pdf}
+\caption{Traçados de ECG em ritmo normal, infarto do miocárdio e fibrilação atrial. Reprodução de \cite{taleban}.}
+\label{fig:ecg_lit}
+\end{figure}
+
+Este trabalho investiga em quais condições Integrated Gradients (IG) e Occlusion fornecem explicações fiéis, estáveis e computacionalmente viáveis para um classificador de Chagas baseado em ECG. A escolha contrapõe um método baseado em gradientes a um método baseado em perturbação, mantendo fixos o classificador e as instâncias. A aplicação destina-se ao apoio à revisão de resultados automatizados por profissionais de saúde e à auditoria do classificador. O estudo compara soluções existentes, sem propor um novo algoritmo nem validar uma ferramenta diagnóstica.
+
+\section{Trabalhos relacionados}
+\subsection{Classificação da doença de Chagas por ECG}
+Jidling et al. \cite{jidling} utilizaram as coortes CODE e SaMi-Trop no desenvolvimento do classificador e avaliaram sua generalização em REDS-II e ELSA-Brasil. O trabalho empregou um conjunto de 15 redes residuais, com média das saídas individuais. A AUROC publicada foi 0,80 na validação interna, 0,68 em REDS-II e 0,59 em ELSA-Brasil. Os pesos e o código de avaliação foram disponibilizados publicamente \cite{pesos,ecgrepo}. O classificador apresenta limitações para identificar infecção sem manifestações cardíacas, o que reforça a distinção entre triagem eletrocardiográfica e diagnóstico etiológico. O estudo também empregou visualizações baseadas em Grad-CAM; a investigação aqui proposta examina quantitativamente outros dois explicadores.
+
+\subsection{Explicabilidade em eletrocardiografia}
+A revisão de 45 estudos de Taleban et al. \cite{taleban} organiza os métodos de XAI nas cinco famílias sintetizadas na Tabela~\ref{tab:familias}. Os mapas obtidos por gradientes possuem resolução temporal potencialmente elevada, mas dependem das propriedades do modelo e podem apresentar instabilidade. Métodos por perturbação permitem observar diretamente a resposta a modificações da entrada; sua interpretação depende da maneira como o sinal é alterado. Nenhuma dessas propriedades implica, por si só, maior fidelidade em uma tarefa específica.
+\begin{table}[t]
+\caption{Famílias de XAI e relação com o protocolo, a partir de \cite{taleban}.}
+\label{tab:familias}\centering\footnotesize
+\begin{tabular}{@{}p{0.30\columnwidth}p{0.62\columnwidth}@{}}\toprule
+Família & Relação com a análise \\ \midrule
+Gradientes & Atribuição local; IG é o método selecionado.\\
+Perturbação & Resposta a alterações na entrada; Occlusion é o método selecionado.\\
+Intrínseca & Transparência vinculada à arquitetura; não é alterado o classificador.\\
+Sequencial & Exploração das dependências temporais do ECG.\\
+Contrafactual e exemplos & Modificação contrastiva da entrada para alterar a decisão.\\\bottomrule
+\end{tabular}
+\end{table}
+
+Na revisão, a retropropagação aparece em 25 dos 45 estudos, a perturbação em 14 e os contrafactuais em três; as categorias não são mutuamente exclusivas \cite{taleban}. A distribuição das famílias e suas interseções é apresentada na Fig.~\ref{fig:familias_lit}. A frequência de uso não demonstra superioridade.
+\begin{figure}[!t]
+\centering
+\includegraphics[width=\columnwidth]{figuras/familias_taleban.pdf}
+\caption{Distribuição e sobreposição das famílias de XAI nos 45 estudos analisados. Reprodução de \cite{taleban}.}
+\label{fig:familias_lit}
+\end{figure}
+
+Wagner et al. \cite{wagner} investigaram atribuições locais e agregadas por grupos de pacientes, com verificações de sanidade e comparação com regras clínicas. O estudo inclui Integrated Gradients entre os métodos avaliados \cite{taleban}. Suh et al. \cite{suh} compararam 11 técnicas de atribuição em ECG, considerando localização, relevância pontual e degradação. Turbé et al. \cite{turbe} discutem a avaliação quantitativa de explicadores em séries temporais, inclusive com sinais de propriedades discriminativas conhecidas. Esses trabalhos motivam o uso de controles quantitativos e a separação entre fidelidade ao modelo e correspondência clínica.
+
+Sundararajan et al. \cite{ig} formularam IG a partir da integração dos gradientes entre uma referência e o ponto de interesse. Sua propriedade de completude permite verificar a consistência numérica da decomposição da saída. Zeiler e Fergus \cite{occlusion} empregaram oclusão para investigar regiões relevantes em redes convolucionais. Aplicada ao ECG, a abordagem substitui intervalos do sinal e quantifica o efeito na saída. A biblioteca Captum \cite{captum} disponibiliza implementações dos dois métodos em PyTorch, permitindo compartilhar o modelo e o ambiente de avaliação.
+
+\subsection{Explicações contrafactuais para séries temporais}
+Paredes Cetina et al. \cite{confettipub} propuseram CONFETTI, um método de explicações contrafactuais para classificação de séries temporais multivariadas. A abordagem busca uma instância de referência com predição diferente, identifica subsequências relevantes (opcionalmente por CAM), realiza substituições e emprega otimização multiobjetivo para explorar confiança, proximidade e esparsidade. Os experimentos do artigo abrangem sete conjuntos do arquivo UEA e duas arquiteturas convolucionais. A Fig.~\ref{fig:confetti_lit} apresenta um exemplo comparativo publicado pelos autores, em uma dimensão de uma série temporal multivariada. Esses experimentos não constituem validação do método para triagem de Chagas.
+\begin{figure*}[!t]
+\centering
+\includegraphics[width=.85\textwidth]{figuras/contrafactuais_confetti.pdf}
+\caption{Explicações contrafactuais de CONFETTI, CoMTE e TSEvo, com o mapa de ativação do vizinho de classe alternativa. Reprodução de \cite{confetti}.}
+\label{fig:confetti_lit}
+\end{figure*}
+
+Na família contrafactual, Tanyel et al. \cite{tanyel} estudaram alterações contrastivas em ECG para infarto do miocárdio. Taleban et al. \cite{taleban} destacam a necessidade de preservar morfologia e relações entre derivações e de avaliar estabilidade, além de validade e proximidade. Essas condições são particularmente importantes quando o sinal é editado com dados de outro paciente.
+
+O código público do CONFETTI \cite{confettirepo} oferece suporte a classificadores PyTorch. Enquanto IG e Occlusion atribuem relevância à entrada para a decisão atual, CONFETTI busca uma entrada modificada que altere a decisão. Essa diferença delimita a comparação primária aos métodos de atribuição.
+
+\section{Materiais e métodos}
+
+\subsection{Dados e seleção dos pacientes}
+O CODE-15\% contém 345.779 exames de 233.770 pacientes, obtidos da rede de teleassistência de Minas Gerais \cite{code15}. Foram utilizados os registros no formato WFDB gerados pelo script de preparação do desafio PhysioNet 2025 \cite{challenge} a partir dos arquivos HDF5 originais, que também disponibiliza os rótulos binários autodeclarados de Chagas. Os sinais foram associados aos rótulos e ao arquivo \texttt{exams.csv} por \texttt{exam\_id}, sem utilizar a ordem das linhas como identificador. Dos 343.424 exames rotulados, 669 não possuíam registro correspondente e foram excluídos, restando 342.755 exames de 233.220 pacientes; não houve divergência de \texttt{patient\_id} entre as fontes.
+
+Foi sorteado um exame por paciente e, em seguida, a ordem dos pacientes, ambos com semente fixa (42), antes da geração de qualquer explicação. A amostra ampliada reuniu 80 pacientes distintos, 40 por rótulo autodeclarado; o piloto corresponde aos dez primeiros de cada rótulo nessa ordem (20 pacientes). A seleção não dependeu da confiança do modelo nem da aparência dos mapas. Seriam excluídos registros com valores não finitos ou sinal inteiramente nulo; nenhum dos sorteados se enquadrou nesses critérios. Um conjunto independente de 2.000 pacientes (1.000 por rótulo), não utilizado nas explicações, foi reservado para verificar o classificador.
+
+A entrada preservou as 12 derivações na ordem original, 4096 amostras e frequência de 400 Hz, em ponto flutuante de 32 bits e na escala nativa, sem normalização por exame, como no repositório original \cite{ecgrepo}. O script do desafio remove as amostras nulas simultaneamente em todas as derivações nas bordas do traçado. Como o CODE-15\% centraliza os traçados mais curtos com zeros nos dois lados, a entrada de $12\times4096$ foi reconstruída por preenchimento centralizado, com $\lfloor(4096-L)/2\rfloor$ zeros à esquerda para um registro de $L$ amostras. A região útil foi estimada pelos zeros simultâneos nas bordas de todos os canais; o preenchimento médio na amostra foi de 21\% das amostras. Trata-se de uma heurística, pois não há comprimento original explícito no tensor.
+
+\subsection{Classificador e linha de base}
+Foram utilizados os pesos públicos das 15 redes residuais unidimensionais de \cite{jidling} na variante treinada com todos os casos positivos \cite{pesos}, com a arquitetura do repositório original sem modificações \cite{ecgrepo}, modo de avaliação ativo e parâmetros congelados. Se $z_j(x)$ é a saída antes da ativação do membro $j$, define-se
+\begin{equation}
+ p(x)=\frac{1}{15}\sum_{j=1}^{15}\sigma(z_j(x)),
+ \quad \sigma(z)=\frac{1}{1+e^{-z}}.
+\end{equation}
+Foi utilizado o limiar $\tau=0{,}71$, definido no estudo de origem para uma condição de triagem com alta especificidade, e $\tau=0{,}60$ como análise de sensibilidade \cite{jidling}. Esses valores não foram recalibrados. A classe operacional é $c=\mathbb{1}[p(x)>\tau]$ e a função explicada é
+\begin{equation}\label{eq:score}
+ s_c(x)=c\,p(x)+(1-c)[1-p(x)].
+\end{equation}
+A classe $c$ do ECG original foi mantida fixa na curva de degradação e nos mapas sob perturbação. Como $s_{1-c}=1-s_c$, as atribuições para o limiar de sensibilidade correspondem às principais com sinal invertido quando a classe muda, e apenas a degradação foi recalculada. Antes dos mapas, as probabilidades por exame e por membro foram confrontadas com o caminho de inferência do código original (diferença máxima de $10^{-6}$), e os hashes SHA-256 dos pesos foram registrados.
+
+\subsection{Integrated Gradients e Occlusion}
+Se $x_i$ representa uma amostra em uma derivação e $b$ a entrada de referência, IG atribui
+\begin{equation}\label{eq:ig}
+ a_i^{\mathrm{IG}}(x)=(x_i-b_i)\int_0^1\frac{\partial s_c(b+\alpha(x-b))}{\partial x_i}\,d\alpha.
+\end{equation}
+A integral foi aproximada por quadratura de Gauss--Legendre com 64 passos. O erro de completude, $\left|\sum_i a_i^{\mathrm{IG}}-[s_c(x)-s_c(b)]\right|$, foi registrado; valores acima de $10^{-3}$ motivariam uma reexecução com 128 passos.
+
+Occlusion mede a variação da saída quando a janela $W$ é substituída pela referência:
+\begin{equation}\label{eq:occ}
+ a_W^{\mathrm{Occ}}(x)=s_c(x)-s_c(x_{\setminus W}).
+\end{equation}
+O cálculo foi realizado pelo Captum \cite{captum} com janelas de 64 amostras (160 ms), uma derivação por vez e deslocamento de 64 amostras, sem sobreposição, totalizando $12\times64=768$ janelas. Para IG, as atribuições assinadas foram somadas dentro das mesmas janelas; para Occlusion, a média dos valores atribuídos pelo Captum na janela recupera a diferença de saída. Apenas janelas que interceptam a região útil foram elegíveis. A referência principal foi o vetor nulo, comum aos explicadores; como sensibilidade da degradação, adotou-se o mascaramento pela mediana temporal de cada derivação na região útil, preservando o preenchimento.
+
+As janelas foram ordenadas por atribuição assinada decrescente, priorizando evidência favorável à classe explicada; o valor absoluto foi considerado separadamente. Empates foram resolvidos pela posição na grade.
+
+\subsection{Fidelidade por degradação}
+Seja $M_m(q,x)$ a entrada após mascarar a fração $q$ de janelas elegíveis de maior relevância segundo o método $m$. Para $q\in\{0;0{,}05;0{,}10;0{,}20;0{,}30\}$, define-se
+\begin{equation}
+ D_m(q,x)=s_c(x)-s_c(M_m(q,x)).
+\end{equation}
+As janelas removidas são cumulativas e o número selecionado é arredondado para cima; valores negativos de $D_m$ são preservados. O controle aleatório utilizou 20 permutações por ECG, compartilhadas entre métodos e referências. A área normalizada
+\begin{equation}
+ A_m(x)=\frac{1}{0{,}30}\int_0^{0{,}30}D_m(q,x)\,dq
+\end{equation}
+foi calculada pela regra dos trapézios, e $F_m=A_m-\overline{A}_{\mathrm{aleat}}$ expressa o ganho de degradação sobre o controle aleatório. A repetição com a referência mediana, mantendo os mapas principais, examina o possível favorecimento da oclusão pela avaliação com a mesma referência.
+
+\subsection{Robustez das atribuições}
+Foram aplicados separadamente ruído gaussiano aditivo e deriva senoidal de linha de base a 0,3 Hz, com fase aleatória, com valor eficaz (RMS) de 1\%, 3\% e 5\% do RMS do sinal útil de cada derivação. A perturbação foi nula nas bordas preenchidas. Cada condição teve cinco realizações com sementes registradas, e as mesmas entradas perturbadas foram fornecidas aos dois explicadores, totalizando 30 entradas perturbadas por ECG.
+
+A estabilidade foi a correlação de Spearman, com postos médios para empates, entre as atribuições originais e perturbadas na grade elegível; mapas constantes seriam registrados como indefinidos. A estimativa principal considera apenas as comparações sem mudança de classe; a taxa de mudança de classe e os denominadores são reportados separadamente. A agregação ocorreu primeiro por paciente e condição.
+
+\subsection{Custo computacional e análise estatística}
+O tempo de geração de cada mapa foi medido após aquecimento, com sincronização do dispositivo, excluindo a leitura dos dados e a avaliação das métricas, com a ordem dos métodos alternada entre pacientes. Utilizou-se uma GPU NVIDIA Quadro RTX 8000, PyTorch 2.5.1 e Captum 0.9.0, com seleção automática de algoritmos do cuDNN; a diferença máxima nas atribuições em relação ao modo determinístico foi de $10^{-6}$.
+
+Para fidelidade, robustez e custo, a comparação foi pareada: a diferença entre métodos foi calculada por paciente e os intervalos de confiança de 95\% foram obtidos por bootstrap percentílico com 2.000 reamostragens de pacientes, preservando o pareamento. O código, os parâmetros e os resultados por exame estão disponíveis em repositório público.
+
+\section{Resultados}
+\begin{table}[t]
+\caption{Parâmetros experimentais.}\label{tab:setup}\centering\footnotesize
+\begin{tabular}{@{}p{0.40\columnwidth}p{0.52\columnwidth}@{}}\toprule
+Parâmetro & Configuração \\ \midrule
+Dados & CODE-15\% (WFDB) + rótulos PhysioNet 2025 \\
+Amostra & 80 pacientes (40/40); piloto de 20 \\
+Modelo & ResNet1d, conjunto de 15 membros congelados \\
+Entrada & $12\times4096$; 400 Hz \\
+Limiar & 0,71 (principal); 0,60 (sensibilidade) \\
+IG & 64 passos; Gauss--Legendre \\
+Occlusion & 1 derivação $\times$ 64 amostras \\
+Referência & Zero; mediana por derivação (controle) \\
+Degradação & 0, 5, 10, 20 e 30\%; 20 controles aleatórios \\
+Robustez & 2 tipos; 3 níveis; 5 realizações \\
+Bootstrap & 2.000 reamostragens; IC 95\% \\
+Semente & 42 \\ \bottomrule
+\end{tabular}
+\end{table}
+A Tabela~\ref{tab:setup} reúne a configuração experimental. Os resultados a seguir referem-se à amostra de 80 pacientes; os do piloto foram concordantes, com intervalos mais amplos.
+
+\subsection{Verificação do classificador e do protocolo}
+No conjunto independente de 2.000 pacientes, o ensemble obteve AUROC de 0,743 (0,708 a 0,757 entre os membros), com sensibilidade de 0,344 e especificidade de 0,926 em $\tau=0{,}71$. Na amostra de 80 pacientes, a AUROC foi 0,783, e as classes operacionais foram $c=0$ em 53 ECGs e $c=1$ em 27 ($49$ e $31$ com $\tau=0{,}60$). Como os rótulos são autodeclarados e parte do CODE foi usada no treinamento, esses valores apenas atestam a integridade da entrada e da linha de base.
+
+O teste analítico com a função $s=0{,}2+0{,}1u+0{,}3uv-0{,}1w$ reproduziu, com o Captum, os valores da Tabela~\ref{tab:analytic}: IG recuperou $s(x)-s(b)=0{,}30$, enquanto a soma das oclusões foi $0{,}60$, pois a interação entre $u$ e $v$ afeta ambas as remoções. Nos ECGs reais, o erro de completude de IG teve mediana de $7{,}2\times10^{-5}$ e máximo de $9{,}9\times10^{-4}$; nenhum exame excedeu $10^{-3}$, e a reexecução com 128 passos não foi necessária.
+\begin{table}[t]
+\caption{Atribuições obtidas no teste analítico.}\label{tab:analytic}\centering\footnotesize
+\begin{tabular}{lrr}\toprule
+Janela & IG & Occlusion \\ \midrule
+$u$ & 0,25 & 0,40 \\
+$v$ & 0,15 & 0,30 \\
+$w$ & $-0,10$ & $-0,10$ \\
+Soma & 0,30 & 0,60 \\ \bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Fidelidade}
+A Fig.~\ref{fig:degradation} mostra que o mascaramento de 5\% das janelas priorizadas reduziu $s_c$ em cerca de 0,23 para os dois métodos, contra aproximadamente 0,02 no controle aleatório; a redução tendeu a saturar próximo de 0,32 com 30\% das janelas. A Tabela~\ref{tab:fidelity} resume o ganho $F_m$. Os dois explicadores superaram o controle aleatório em 95\% a 99\% dos pacientes. Com a referência nula, a diferença pareada Occ$-$IG foi $-0{,}007$ [$-0{,}017$; $0{,}002$]; com a mediana, $-0{,}007$ [$-0{,}012$; $-0{,}001$]. Portanto, não se observou vantagem da oclusão quando a avaliação usa a mesma referência; a pequena diferença encontrada, equivalente a cerca de 3\% de $F$, favoreceu IG. A ordenação assinada produziu ganhos maiores que a ordenação por valor absoluto (0,226 contra 0,180 para IG), e o limiar de 0,60 não alterou as conclusões.
+\begin{figure}[!t]
+\centering
+\includegraphics[width=\columnwidth]{figuras/degradation_full80.png}
+\caption{Curvas médias de degradação ($n=80$) com referência nula e mediana; faixas: IC 95\% da média.}
+\label{fig:degradation}
+\end{figure}
+\begin{table}[t]
+\caption{Ganho de degradação $F_m$ (média e IC 95\%, $n=80$).}\label{tab:fidelity}\centering\footnotesize
+\setlength{\tabcolsep}{3pt}
+\resizebox{\columnwidth}{!}{%
+\begin{tabular}{@{}llccc@{}}\toprule
+Ref. & Ordem & IG & Occlusion & Occ$-$IG \\ \midrule
+\multicolumn{5}{@{}l}{$\tau=0{,}71$}\\
+Zero & assin. & 0,226 [0,197; 0,255] & 0,219 [0,191; 0,248] & $-$0,007 [$-$0,017; 0,002]\\
+Zero & $|\cdot|$ & 0,180 [0,134; 0,225] & 0,172 [0,128; 0,215] & $-$0,008 [$-$0,016; $-$0,001]\\
+Med. & assin. & 0,238 [0,211; 0,267] & 0,231 [0,205; 0,259] & $-$0,007 [$-$0,012; $-$0,001]\\
+Med. & $|\cdot|$ & 0,195 [0,148; 0,241] & 0,186 [0,141; 0,229] & $-$0,009 [$-$0,015; $-$0,003]\\
+\multicolumn{5}{@{}l}{$\tau=0{,}60$}\\
+Zero & assin. & 0,233 [0,206; 0,260] & 0,226 [0,198; 0,254] & $-$0,007 [$-$0,017; 0,001]\\
+Med. & assin. & 0,243 [0,216; 0,271] & 0,236 [0,209; 0,263] & $-$0,007 [$-$0,013; $-$0,001]\\ \bottomrule
+\end{tabular}}
+\end{table}
+
+A fidelidade dependeu da classe explicada: para $c=0$ ($n=53$), $F$ foi 0,263 para ambos os métodos; para $c=1$ ($n=27$), 0,154 para IG e 0,133 para Occlusion. Essa diferença é descritiva, pois a classe operacional não foi controlada na amostragem.
+
+\subsection{Robustez}
+A Tabela~\ref{tab:robust} e a Fig.~\ref{fig:robust} apresentam a estabilidade. As perturbações raramente alteraram a classe (no máximo 1,2\% das entradas, com ruído gaussiano de 5\%) e não houve mapas constantes. A estabilidade diminuiu com o nível de perturbação para os dois métodos e foi superior para Occlusion em todas as condições. A diferença foi pequena sob deriva de linha de base (até 0,003) e mais evidente sob ruído gaussiano, condição em que IG também apresentou maior dispersão entre pacientes. Considerando todas as entradas, inclusive as que mudaram de classe, as diferenças foram praticamente as mesmas.
+\begin{table}[t]
+\caption{Correlação de Spearman entre mapas original e perturbado (IC 95\%, $n=80$).}\label{tab:robust}\centering\footnotesize
+\setlength{\tabcolsep}{3pt}
+\resizebox{\columnwidth}{!}{%
+\begin{tabular}{@{}lccc@{}}\toprule
+Condição & IG & Occlusion & Occ$-$IG \\ \midrule
+Gauss. 1\% & 0,985 [0,975; 0,993] & 0,997 [0,996; 0,997] & 0,011 [0,004; 0,021]\\
+Gauss. 3\% & 0,959 [0,941; 0,974] & 0,982 [0,979; 0,985] & 0,023 [0,010; 0,041]\\
+Gauss. 5\% & 0,942 [0,919; 0,958] & 0,965 [0,960; 0,970] & 0,024 [0,010; 0,044]\\
+Deriva 1\% & 0,999 [0,998; 0,999] & 0,999 [0,999; 0,999] & 0,001 [0,000; 0,001]\\
+Deriva 3\% & 0,993 [0,992; 0,995] & 0,995 [0,995; 0,996] & 0,002 [0,001; 0,004]\\
+Deriva 5\% & 0,986 [0,983; 0,988] & 0,989 [0,988; 0,991] & 0,003 [0,001; 0,006]\\ \bottomrule
+\end{tabular}}
+\end{table}
+\begin{figure}[!t]
+\centering
+\includegraphics[width=\columnwidth]{figuras/robustness_full80.png}
+\caption{Estabilidade das atribuições por tipo e nível de perturbação ($n=80$; barras: IC 95\%).}
+\label{fig:robust}
+\end{figure}
+
+\subsection{Custo e concordância}
+A mediana do tempo por mapa foi 0,78 s (IIQ 0,77--0,81) para IG e 3,42 s (IIQ 3,42--3,45) para Occlusion, com razão mediana de 4,41 [4,37; 4,43]; valores semelhantes foram observados nos 2.400 pares de mapas sob perturbação. A correlação de Spearman entre os mapas dos dois métodos no ECG original foi 0,763 [0,730; 0,794], e a sobreposição (índice de Jaccard) entre as 10\% janelas mais relevantes foi 0,710 [0,672; 0,746]. Ambos concentraram cerca de 40\% da evidência favorável nas derivações I, II e aVR e atribuíram cerca de 3\% à derivação III. A Fig.~\ref{fig:example} ilustra o exame de menor concordância.
+\begin{figure*}[!t]
+\centering
+\includegraphics[width=.85\textwidth]{figuras/example_discordante_full80.png}
+\caption{ECG com menor concordância entre os mapas na amostra. Sob cada derivação: IG (faixa superior) e Occlusion (faixa inferior), por janela de 160 ms.}
+\label{fig:example}
+\end{figure*}
+
+\section{Discussão e limitações}
+Para este classificador e esta granularidade, IG e Occlusion produziram ordenações praticamente equivalentes em fidelidade. A hipótese de que a degradação com referência nula favoreceria a oclusão não se confirmou: a diferença foi pequena e, quando distinta de zero, favorável a IG. Uma explicação plausível é que, com janelas de 160 ms e baixa sobreposição de interações entre janelas, a soma dos gradientes integrados e a remoção individual priorizam regiões semelhantes, o que é coerente com a concordância observada entre os mapas. O teste analítico mostra, entretanto, que os métodos divergem quando há interações fortes, o que pode explicar os ECGs de menor concordância.
+
+A maior estabilidade de Occlusion sob ruído gaussiano é compatível com o fato de a oclusão responder à remoção de uma janela inteira, enquanto IG acumula gradientes amostra a amostra, mais sensíveis a componentes de alta frequência. Sob deriva lenta da linha de base, ambos foram quase invariantes. Em contrapartida, IG foi cerca de 4,4 vezes mais rápido e apresentou verificação numérica de consistência pela completude, o que favorece seu uso em auditorias de maior escala.
+
+O mascaramento isolado de uma derivação pode romper relações entre canais e introduzir entradas fora da distribuição observada. A análise com referências distintas reduz a dependência de uma única escolha, mas não resolve a plausibilidade fisiológica. A menor fidelidade para a classe positiva sugere evidência mais distribuída nesses ECGs, o que merece investigação com amostras estratificadas pela classe prevista.
+
+Há também limitações relacionadas aos dados: os rótulos são autodeclarados, parte da coorte CODE foi utilizada no desenvolvimento da rede e a entrada foi reconstruída a partir dos registros convertidos pelo desafio, com preenchimento centralizado e quantização de 16 bits. A amostra não constitui validação externa independente, e o balanceamento tem finalidade operacional, não representando a prevalência da doença. Não há anotações de regiões diagnósticas por especialistas; fidelidade ao modelo e estabilidade não garantem relevância clínica. O tamanho da amostra limita inferências populacionais.
+
+\section{Conclusão}
+Foi executado um protocolo pareado para avaliar fidelidade, robustez e custo de IG e Occlusion em um classificador de Chagas baseado em ECG, com 80 pacientes do CODE-15\%. Os dois explicadores foram fiéis ao modelo em relação ao controle aleatório e equivalentes entre si, inclusive com a referência de mascaramento da oclusão. IG foi cerca de 4,4 vezes mais rápido e numericamente consistente; Occlusion foi ligeiramente mais estável sob ruído gaussiano. A concordância moderada a alta entre os mapas indica que os métodos tendem a destacar regiões semelhantes, mas não são intercambiáveis. Trabalhos futuros devem incluir anotações de especialistas, coortes externas, estratificação pela classe prevista e explicações contrafactuais que preservem a coerência entre derivações.
+
+\bibliographystyle{IEEEtran}
+\bibliography{referencias}
+\end{document}

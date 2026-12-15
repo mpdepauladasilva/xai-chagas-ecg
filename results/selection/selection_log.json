@@ -1,0 +1,39 @@
+{
+  "n_label_rows": 343424,
+  "patient_id_mismatch_vs_exams_csv": 0,
+  "n_exams_eligible": 342755,
+  "n_patients_eligible": 233220,
+  "n_patients_by_label": {
+    "0": 230601,
+    "1": 4443
+  },
+  "exclusions": [
+    {
+      "reason": "no_record",
+      "n": 669
+    },
+    {
+      "reason": "no_label",
+      "n": 0
+    },
+    {
+      "reason": "no_patient_id",
+      "n": 0
+    },
+    {
+      "reason": "no_exam_id",
+      "n": 0
+    }
+  ],
+  "invalid_signals": [],
+  "n_selected": 80,
+  "selected_by_label": {
+    "1": 40,
+    "0": 40
+  },
+  "pilot_by_label": {
+    "1": 10,
+    "0": 10
+  },
+  "padding_fraction_mean": 0.20922241210937498
+}

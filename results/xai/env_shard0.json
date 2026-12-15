@@ -1,0 +1,24 @@
+{
+  "torch": "2.5.1+cu124",
+  "captum": "0.9.0",
+  "python": "3.10.21",
+  "device": "Quadro RTX 8000",
+  "args": {
+    "models": "external/zenodo_7371624/models",
+    "variant": "all",
+    "sample": "results/verification/probs_sample.csv",
+    "out": "results/xai",
+    "device": "cuda:0",
+    "shard": 0,
+    "n_shards": 1,
+    "tau": 0.71,
+    "tau_sens": 0.6,
+    "ig_steps": 64,
+    "n_random": 20,
+    "n_real": 5,
+    "levels": "0.01,0.03,0.05",
+    "seed": 42,
+    "limit": 0
+  },
+  "n_members": 15
+}
