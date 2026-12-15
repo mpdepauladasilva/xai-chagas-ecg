@@ -83,7 +83,7 @@ Foram utilizados os pesos públicos das 15 redes residuais unidimensionais de \c
  p(x)=\frac{1}{15}\sum_{j=1}^{15}\sigma(z_j(x)),
  \quad \sigma(z)=\frac{1}{1+e^{-z}}.
 \end{equation}
-Foi utilizado o limiar $\tau=0{,}71$, definido no estudo de origem para uma condição de triagem com alta especificidade, e $\tau=0{,}60$ como análise de sensibilidade \cite{jidling}. Esses valores não foram recalibrados. A classe operacional é $c=\mathbb{1}[p(x)>\tau]$ e a função explicada é
+Foi utilizado o limiar $\tau=0{,}71$, definido no estudo de origem para uma condição de triagem com alta especificidade, e $\tau=0{,}60$ como análise de sensibilidade \cite{jidling}. Esses valores não foram recalibrados. A classe operacional é $c=\mathbf{1}[p(x)>\tau]$ e a função explicada é
 \begin{equation}\label{eq:score}
  s_c(x)=c\,p(x)+(1-c)[1-p(x)].
 \end{equation}
@@ -156,7 +156,7 @@ O teste analítico com a função $s=0{,}2+0{,}1u+0{,}3uv-0{,}1w$ reproduziu, co
 Janela & IG & Occlusion \\ \midrule
 $u$ & 0,25 & 0,40 \\
 $v$ & 0,15 & 0,30 \\
-$w$ & $-0,10$ & $-0,10$ \\
+$w$ & $-0{,}10$ & $-0{,}10$ \\
 Soma & 0,30 & 0,60 \\ \bottomrule
 \end{tabular}
 \end{table}
