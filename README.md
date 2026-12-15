@@ -8,6 +8,97 @@ em ECGs de 12 derivações do CODE-15% com rótulos de Chagas do desafio PhysioN
 
 > Resultados: ver [`RESULTS.md`](RESULTS.md) (gerado a partir de `results/summary.json`).
 
+## Descrição
+
+Um classificador de ECG pode indicar quem deve fazer o exame sorológico para Chagas, mas não diz **em que parte do
+sinal** baseou sua decisão. Métodos de explicabilidade (XAI) produzem esse mapa de relevância — porém cada método pode
+gerar um mapa diferente, e um mapa bonito não é garantia de que reflete o que o modelo realmente usa.
+
+Este projeto mede, de forma quantitativa e pareada (mesmo modelo, mesmos pacientes, mesmas perturbações), três
+propriedades de dois explicadores de famílias distintas:
+
+- **Integrated Gradients (IG)** — família de *gradientes*: integra o gradiente da saída ao longo do caminho entre um
+  sinal nulo e o ECG;
+- **Occlusion** — família de *perturbação*: apaga uma janela de 160 ms de uma derivação e mede quanto a saída cai.
+
+| Propriedade | Pergunta | Como é medida |
+|---|---|---|
+| **Fidelidade** | As regiões apontadas são mesmo as que sustentam a decisão? | Apagar as janelas mais relevantes deve derrubar a saída mais do que apagar janelas ao acaso (ganho F sobre 20 ordens aleatórias) |
+| **Robustez** | O mapa muda se o ECG tiver um pouco de ruído? | Correlação de Spearman entre o mapa original e o mapa com ruído gaussiano ou deriva de linha de base (1–5 % do RMS) |
+| **Custo** | Quanto custa gerar uma explicação? | Tempo por mapa na GPU |
+
+O modelo não é treinado nem alterado: usa-se o ensemble público de 15 ResNet1d de Jidling et al. (2023).
+
+**Principais achados (n = 80):** IG e Occlusion são praticamente equivalentes em fidelidade (F ≈ 0,22, muito acima
+do acaso); IG é ~4,4× mais rápido e numericamente consistente; Occlusion é um pouco mais estável sob ruído gaussiano;
+os mapas concordam de forma moderada a alta (Spearman 0,76). Detalhes e intervalos de confiança em
+[`RESULTS.md`](RESULTS.md).
+
+## Esquema do método
+
+```mermaid
+flowchart TB
+    subgraph D["1 · Dados e amostra"]
+        D1["CODE-15% (WFDB, PhysioNet 2025)<br/>342.755 exames · 233.220 pacientes"]
+        D2["1 exame por paciente<br/>sorteio com semente 42"]
+        D3["Amostra: 80 pacientes (40 Chagas / 40 não)<br/>piloto aninhado: 20"]
+        D4["Entrada 12 × 4096 · 400 Hz<br/>preenchimento centralizado · região útil"]
+        D1 --> D2 --> D3 --> D4
+    end
+
+    subgraph M["2 · Classificador congelado"]
+        M1["Ensemble de 15 ResNet1d<br/>(Jidling et al., pesos Zenodo)"]
+        M2["p(x) = média das sigmoides"]
+        M3["classe c = 1[p > 0,71]<br/>(0,60 = sensibilidade)"]
+        M4["função explicada<br/>s_c(x) = c·p + (1−c)(1−p)"]
+        M1 --> M2 --> M3 --> M4
+    end
+
+    subgraph X["3 · Explicadores (Captum)"]
+        X1["Integrated Gradients<br/>64 passos Gauss–Legendre<br/>referência nula"]
+        X2["Occlusion<br/>1 derivação × 64 amostras (160 ms)<br/>referência nula"]
+        X3["Mapa por janela<br/>12 derivações × 64 janelas = 768"]
+        X1 --> X3
+        X2 --> X3
+    end
+
+    subgraph A["4 · Avaliação pareada"]
+        A1["Fidelidade<br/>mascarar 5–30% das janelas mais relevantes<br/>vs 20 ordens aleatórias → ganho F<br/>(referência zero e mediana)"]
+        A2["Robustez<br/>ruído gaussiano e deriva 0,3 Hz<br/>1/3/5% do RMS · 5 realizações<br/>→ Spearman original × perturbado"]
+        A3["Custo<br/>tempo por mapa na GPU"]
+        A4["Completude do IG<br/>Σ atribuições = s_c(x) − s_c(0)"]
+    end
+
+    S["5 · Estatística<br/>diferença IG − Occlusion por paciente<br/>bootstrap pareado (2.000) · IC 95%"]
+
+    D4 --> M1
+    M4 --> X1
+    M4 --> X2
+    X3 --> A1
+    X3 --> A2
+    X3 --> A3
+    X1 --> A4
+    A1 --> S
+    A2 --> S
+    A3 --> S
+    A4 --> S
+```
+
+### Como ler a fidelidade
+
+```mermaid
+flowchart LR
+    E["ECG original<br/>s_c(x) = 0,80"] --> R["ordenar as janelas<br/>pela relevância do mapa"]
+    R --> Q1["apagar as 5% mais relevantes<br/>s_c = 0,57 → queda 0,23"]
+    R --> Q2["apagar 5% ao acaso<br/>s_c = 0,78 → queda 0,02"]
+    Q1 --> F["Fidelidade = área da queda do explicador<br/>menos a área da queda aleatória"]
+    Q2 --> F
+```
+
+Um explicador fiel aponta janelas cuja remoção derruba a saída muito mais rápido do que remover janelas ao acaso
+(valores ilustrativos, próximos das médias observadas). Como o próprio Occlusion já usa mascaramento, a avaliação é
+repetida com uma segunda referência (mediana de cada derivação) para não favorecê-lo.
+
 ## Estrutura
 
 ```
